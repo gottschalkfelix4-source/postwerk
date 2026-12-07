@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { File as FileIcon, Paperclip, Save, Send, Trash2, Upload, X } from "lucide-react";
-import { contactsApi, mailApi } from "@/api/endpoints";
-import type { OutgoingAttachment, SendRequest } from "@/api/types";
+import { File as FileIcon, Info, Paperclip, Save, Send, Sparkles, Trash2, Upload, Wand2, X } from "lucide-react";
+import { aiApi, contactsApi, mailApi } from "@/api/endpoints";
+import type { OutgoingAttachment, ReplyTone, SendRequest } from "@/api/types";
 import { useMe } from "@/lib/auth";
 import { formatBytes } from "@/lib/format";
+import { useAiStatus } from "@/lib/queries";
 import { cn, extractEmail, fileToBase64, isEmail } from "@/lib/utils";
-import { Button, ChipInput, Kbd, Modal, Textarea, useConfirm, useToast, type ChipSuggestion } from "@/components/ui";
+import { Button, ChipInput, Input, Kbd, Modal, Segmented, Textarea, useConfirm, useToast, type ChipSuggestion } from "@/components/ui";
 import type { ComposeInit } from "./mailUtils";
 
 interface ComposerApi {
@@ -94,6 +95,11 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
   const [d, setD] = useState<Draft>(initial);
   const [showCc, setShowCc] = useState(initial.cc.length > 0 || initial.bcc.length > 0);
   const [dragging, setDragging] = useState(false);
+  const ai = useAiStatus();
+  const aiOn = ai.enabled && ai.features.replyDraft;
+  const [aiOpen, setAiOpen] = useState(false);
+  const [tone, setTone] = useState<ReplyTone>("friendly");
+  const [instruction, setInstruction] = useState("");
   const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initial));
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -155,6 +161,31 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
       refreshMail();
     },
     onError: (err) => toast.error(err, "Entwurf konnte nicht gespeichert werden"),
+  });
+
+  const composeWithAi = useMutation({
+    mutationFn: () =>
+      aiApi.compose({
+        instruction: instruction.trim(),
+        tone,
+        ...(d.subject.trim() ? { subject: d.subject } : {}),
+        ...(d.text.trim() ? { body: d.text } : {}),
+      }),
+    onSuccess: (res) => {
+      const apply = () =>
+        setD((prev) => ({ ...prev, text: res.body, subject: prev.subject.trim() === "" ? res.subject : prev.subject }));
+      if (d.text.trim() === "") {
+        apply();
+        setAiOpen(false);
+      } else {
+        void confirm({
+          title: "Text ersetzen?",
+          message: "Der KI-Vorschlag ersetzt den bisherigen Nachrichtentext.",
+          confirmLabel: "Ersetzen",
+        }).then((ok) => ok && apply());
+      }
+    },
+    onError: (err) => toast.error(err, "KI-Entwurf fehlgeschlagen"),
   });
 
   const trySend = () => {
@@ -295,6 +326,47 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
           />
         </div>
 
+        {aiOn && aiOpen && (
+          <div className="space-y-2.5 border-t border-violet-200/60 bg-gradient-to-br from-violet-50/80 via-white to-indigo-50/60 px-5 py-3 dark:border-violet-500/20 dark:from-violet-500/[0.07] dark:via-zinc-900 dark:to-indigo-500/[0.05]">
+            <Segmented<ReplyTone>
+              size="sm"
+              value={tone}
+              onChange={setTone}
+              className="w-full"
+              items={[
+                { value: "formal", label: "Formell" },
+                { value: "friendly", label: "Freundlich" },
+                { value: "short", label: "Kurz" },
+              ]}
+            />
+            <div className="flex gap-2">
+              <Input
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && instruction.trim() && !composeWithAi.isPending) composeWithAi.mutate();
+                }}
+                placeholder={d.text.trim() ? "Was soll die KI ändern? z. B. „kürzer und höflicher formulieren“" : "Was soll die KI schreiben? z. B. „Termin am Dienstag zusagen“"}
+                disabled={composeWithAi.isPending}
+                className="h-9 text-[13px]"
+              />
+              <Button
+                variant="primary"
+                icon={Wand2}
+                loading={composeWithAi.isPending}
+                disabled={!instruction.trim()}
+                onClick={() => composeWithAi.mutate()}
+                className="shrink-0 bg-violet-600 hover:bg-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
+              >
+                Erstellen
+              </Button>
+            </div>
+            <p className="flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+              <Info className="h-3 w-3 shrink-0" /> Automatisch erstellt – vor dem Senden prüfen
+            </p>
+          </div>
+        )}
+
         {d.attachments.length > 0 && (
           <div className="border-t border-zinc-100 px-5 py-3 dark:border-zinc-800">
             <div className="mb-2 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
@@ -336,6 +408,17 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
             <Kbd>Strg</Kbd>+<Kbd>Enter</Kbd>
           </span>
           <div className="ml-auto flex items-center gap-1">
+            {aiOn && (
+              <Button
+                variant="ghost"
+                icon={Sparkles}
+                onClick={() => setAiOpen(!aiOpen)}
+                className={cn(aiOpen && "text-violet-600 dark:text-violet-400")}
+                title="KI-Assistent"
+              >
+                <span className="hidden sm:inline">KI</span>
+              </Button>
+            )}
             <input
               ref={fileRef}
               type="file"

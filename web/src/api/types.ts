@@ -546,6 +546,8 @@ export type ReplyTone = "formal" | "friendly" | "short";
 
 export interface ReplyRequest { messageId: number; instruction?: string; tone?: ReplyTone; }
 
+export interface ComposeRequest { instruction: string; tone?: ReplyTone; subject?: string; body?: string; }
+
 export interface ReplyDraft { subject: string; body: string; suspicious?: boolean; }
 
 export type ScoredMessage = MessageSummary & { score: number };

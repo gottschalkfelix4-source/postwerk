@@ -35,6 +35,7 @@ import type {
   CreateMigrationRequest,
   CreatedAppPassword,
   CreateTaskRequest,
+  ComposeRequest,
   Dashboard,
   DnsApplyRequest,
   DnsApplyResult,
@@ -306,6 +307,7 @@ export const aiApi = {
   status: () => http.get<AiStatus>("/api/ai/status"),
   summarize: (body: SummarizeRequest) => http.post<SummarizeResult>("/api/ai/summarize", body),
   reply: (body: ReplyRequest) => http.post<ReplyDraft>("/api/ai/reply", body),
+  compose: (body: ComposeRequest) => http.post<ReplyDraft>("/api/ai/compose", body),
   search: (q: string, limit = 50, signal?: AbortSignal) =>
     http.get<{ items: ScoredMessage[] }>("/api/ai/search", { query: { q, limit }, signal }),
   extract: (messageId: number) => http.post<ExtractResult>("/api/ai/extract", { messageId }),

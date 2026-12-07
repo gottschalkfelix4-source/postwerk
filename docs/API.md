@@ -207,6 +207,7 @@ interface AppPassword { id: number; name: string; createdAt: string; lastUsedAt:
 | GET | `/status` | – | `{ enabled, features: Settings["ai"]["features"], categories: string[], dmsEnabled: boolean }` |
 | POST | `/summarize` | `{ messageId } \| { threadId }` | `{ summary, bullets: string[], suspicious: boolean }` |
 | POST | `/reply` | `{ messageId, instruction?, tone?: "formal"\|"friendly"\|"short" }` | `{ subject, body, suspicious: boolean }` |
+| POST | `/compose` | `{ instruction, tone?, subject?, body? }` | `{ subject, body }` – schreibt eine neue Nachricht oder überarbeitet den übergebenen Entwurf (Composer-Assistent) |
 | GET | `/search?q=&limit=` | – | `{ items: (MessageSummary & { score: number })[] }` |
 | POST | `/extract` | `{ messageId }` | `{ events: ExtractedEvent[], tasks: ExtractedTask[], suspicious: boolean }` |
 | POST | `/reclassify` | `{ messageId }` | `MessageSummary` |

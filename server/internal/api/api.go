@@ -670,6 +670,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/ai/status", s.user(s.aiStatus))
 	m.HandleFunc("POST /api/ai/summarize", s.user(s.aiSummarize))
 	m.HandleFunc("POST /api/ai/reply", s.user(s.aiReply))
+	m.HandleFunc("POST /api/ai/compose", s.user(s.aiCompose))
 	m.HandleFunc("GET /api/ai/search", s.user(s.aiSearch))
 	m.HandleFunc("POST /api/ai/extract", s.user(s.aiExtract))
 	m.HandleFunc("POST /api/ai/reclassify", s.user(s.aiReclassify))

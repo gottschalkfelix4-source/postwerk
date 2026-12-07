@@ -116,6 +116,34 @@ func (s *Server) aiReply(w http.ResponseWriter, r *http.Request, u *store.Accoun
 	return res, nil
 }
 
+// aiCompose writes or revises a message draft for the composer from the
+// user's instruction, using the same drafting feature as reply drafts.
+func (s *Server) aiCompose(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
+	if err := s.requireFeature(s.Settings.Get().AI.Features.ReplyDraft); err != nil {
+		return nil, err
+	}
+	var req struct {
+		Instruction string `json:"instruction"`
+		Tone        string `json:"tone"`
+		Subject     string `json:"subject"`
+		Body        string `json:"body"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	instruction := strings.TrimSpace(req.Instruction)
+	if instruction == "" {
+		return nil, invalid("Anweisung darf nicht leer sein")
+	}
+	res, err := s.AI.Compose(r.Context(), store.Address{Name: u.Name, Email: u.Email}, ai.ComposeInput{
+		Tone: req.Tone, Instruction: instruction, Subject: req.Subject, Body: req.Body,
+	})
+	if err := aiErr("compose", err); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
 func (s *Server) aiSearch(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
 	if err := s.requireFeature(s.Settings.Get().AI.Features.SemanticSearch); err != nil {
 		return nil, err

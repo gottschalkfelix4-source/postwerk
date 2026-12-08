@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { File as FileIcon, Info, Paperclip, Save, Send, Sparkles, Trash2, Upload, Wand2, X } from "lucide-react";
+import { File as FileIcon, Info, Paperclip, Save, Send, Sparkles, SpellCheck, Trash2, Upload, Wand2, X } from "lucide-react";
 import { aiApi, contactsApi, mailApi } from "@/api/endpoints";
 import type { OutgoingAttachment, ReplyTone, SendRequest } from "@/api/types";
 import { useMe } from "@/lib/auth";
@@ -55,6 +55,9 @@ function fromInit(init?: ComposeInit): Draft {
 }
 
 const MAX_TOTAL = 25 * 1024 * 1024;
+
+const SPELLCHECK_INSTRUCTION =
+  "Korrigiere ausschließlich Rechtschreibung, Grammatik und Zeichensetzung des Textes. Ändere Stil, Ton und Inhalt nicht, kürze nichts und ergänze nichts.";
 
 export function ComposerProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -164,9 +167,9 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
   });
 
   const composeWithAi = useMutation({
-    mutationFn: () =>
+    mutationFn: (override?: string) =>
       aiApi.compose({
-        instruction: instruction.trim(),
+        instruction: (override ?? instruction).trim(),
         tone,
         ...(d.subject.trim() ? { subject: d.subject } : {}),
         ...(d.text.trim() ? { body: d.text } : {}),
@@ -359,6 +362,16 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
                 className="shrink-0 bg-violet-600 hover:bg-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
               >
                 Erstellen
+              </Button>
+              <Button
+                variant="ghost"
+                icon={SpellCheck}
+                disabled={!d.text.trim() || composeWithAi.isPending}
+                onClick={() => composeWithAi.mutate(SPELLCHECK_INSTRUCTION)}
+                title="Rechtschreibung, Grammatik und Zeichensetzung korrigieren"
+                className="shrink-0"
+              >
+                <span className="hidden sm:inline">Rechtschreibung</span>
               </Button>
             </div>
             <p className="flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500">

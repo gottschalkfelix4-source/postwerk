@@ -167,19 +167,23 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
   });
 
   const composeWithAi = useMutation({
-    mutationFn: (override?: string) =>
+    mutationFn: (v: { override?: string; direct?: boolean }) =>
       aiApi.compose({
-        instruction: (override ?? instruction).trim(),
+        instruction: (v.override ?? instruction).trim(),
         tone,
         ...(d.subject.trim() ? { subject: d.subject } : {}),
         ...(d.text.trim() ? { body: d.text } : {}),
       }),
-    onSuccess: (res) => {
+    onSuccess: (res, v) => {
       const apply = () =>
         setD((prev) => ({ ...prev, text: res.body, subject: prev.subject.trim() === "" ? res.subject : prev.subject }));
       if (d.text.trim() === "") {
         apply();
         setAiOpen(false);
+      } else if (v.direct) {
+        // direct is only used for spell-check, whose instruction may not
+        // change style or content — the result can be applied right away.
+        apply();
       } else {
         void confirm({
           title: "Text ersetzen?",
@@ -347,7 +351,7 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && instruction.trim() && !composeWithAi.isPending) composeWithAi.mutate();
+                  if (e.key === "Enter" && instruction.trim() && !composeWithAi.isPending) composeWithAi.mutate({});
                 }}
                 placeholder={d.text.trim() ? "Was soll die KI ändern? z. B. „kürzer und höflicher formulieren“" : "Was soll die KI schreiben? z. B. „Termin am Dienstag zusagen“"}
                 disabled={composeWithAi.isPending}
@@ -358,7 +362,7 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
                 icon={Wand2}
                 loading={composeWithAi.isPending}
                 disabled={!instruction.trim()}
-                onClick={() => composeWithAi.mutate()}
+                onClick={() => composeWithAi.mutate({})}
                 className="shrink-0 bg-violet-600 hover:bg-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400"
               >
                 Erstellen
@@ -367,7 +371,7 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
                 variant="ghost"
                 icon={SpellCheck}
                 disabled={!d.text.trim() || composeWithAi.isPending}
-                onClick={() => composeWithAi.mutate(SPELLCHECK_INSTRUCTION)}
+                onClick={() => composeWithAi.mutate({ override: SPELLCHECK_INSTRUCTION, direct: true })}
                 title="Rechtschreibung, Grammatik und Zeichensetzung korrigieren"
                 className="shrink-0"
               >

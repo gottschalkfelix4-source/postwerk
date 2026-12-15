@@ -10,7 +10,7 @@ COPY web/ ./
 RUN mkdir -p ../server/internal/webui && npm run build
 
 # ---- server ----
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS server
 ARG TARGETOS TARGETARCH
 WORKDIR /src/server
 COPY server/go.mod server/go.sum ./

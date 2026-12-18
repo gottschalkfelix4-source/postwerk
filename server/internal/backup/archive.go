@@ -433,6 +433,15 @@ func ExtractWithLimits(ctx context.Context, r io.Reader, password, dest string, 
 			}
 		}
 	}
+	// TAR ends at its zero blocks. gzip only verifies CRC and length
+	// when read to EOF. Postwerk writes no payload after the TAR end.
+	var extra [1]byte
+	if n, err := gz.Read(extra[:]); n != 0 || err != io.EOF {
+		if err != nil && err != io.EOF {
+			return nil, fmt.Errorf("archiv beschädigt: %w", err)
+		}
+		return nil, errors.New("unerwartete Daten nach Archivende")
+	}
 	if man == nil || !haveDB {
 		return nil, errors.New("archiv unvollständig: Manifest oder Datenbank fehlt")
 	}

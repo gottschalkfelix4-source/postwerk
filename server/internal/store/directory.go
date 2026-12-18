@@ -289,13 +289,15 @@ func (s *Store) CreateAccount(ctx context.Context, a *Account) error {
 }
 
 type AccountPatch struct {
-	Name         *string
-	PasswordHash *string
-	Role         *string
-	QuotaBytes   *int64
-	Disabled     *bool
-	TOTPSecret   *string
-	TOTPEnabled  *bool
+	RevokeSessions     bool
+	RevokeAppPasswords bool
+	Name               *string
+	PasswordHash       *string
+	Role               *string
+	QuotaBytes         *int64
+	Disabled           *bool
+	TOTPSecret         *string
+	TOTPEnabled        *bool
 	// MustChangePassword forces a password change at the next web login.
 	MustChangePassword *bool
 	Source             *string
@@ -336,14 +338,31 @@ func (s *Store) UpdateAccount(ctx context.Context, id int64, p AccountPatch) err
 		return nil
 	}
 	args = append(args, id)
-	res, err := s.DB.ExecContext(ctx, `UPDATE accounts SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE accounts SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if p.RevokeSessions {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id = ?", id); err != nil {
+				return err
+			}
+		}
+		if p.RevokeAppPasswords {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM app_passwords WHERE account_id = ?", id); err != nil {
+				return err
+			}
+		}
+		if p.TOTPEnabled != nil && !*p.TOTPEnabled {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM recovery_codes WHERE account_id = ?", id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) DeleteAccount(ctx context.Context, id int64) error {

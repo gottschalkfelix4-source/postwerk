@@ -81,12 +81,21 @@ func TestExpandDenseRuleBounded(t *testing.T) {
 	})
 }
 
-// Impossible date filters run the library up to its year limit; that has to
-// stay fast enough for a request.
+// Reject impossible dates before the library searches through year 9999.
 func TestImpossibleDateRuleFast(t *testing.T) {
+	for _, rule := range []string{"FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29", "FREQ=MONTHLY;BYMONTH=2,3;BYMONTHDAY=31", "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=-28,30"} {
+		if _, err := validRRule(rule); err != nil {
+			t.Fatal(rule, err)
+		}
+	}
+	if _, err := validRRule("FREQ=MONTHLY;BYMONTH=4,6;BYMONTHDAY=-31"); err == nil {
+		t.Fatal("impossible negative day accepted")
+	}
 	cal := mustCal(t, ruleCal(t, "20260101T000000Z", "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;COUNT=2"))
 	withDeadline(t, 5*time.Second, func() {
-		Validate(cal)
+		if _, err := Validate(cal); !errors.Is(err, ErrInvalid) {
+			t.Errorf("impossible day: %v", err)
+		}
 		Expand(cal, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC))
 	})
 }

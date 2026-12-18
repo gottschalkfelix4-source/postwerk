@@ -1,9 +1,7 @@
 package api
 
 import (
-	"context"
 	"net/http"
-	"time"
 
 	"postwerk/internal/store"
 )
@@ -12,6 +10,8 @@ import (
 func (s *Server) undoRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/mail/send/pending/{id}/undo", s.user(s.undoPendingSend))
 	m.HandleFunc("GET /api/mail/send/pending", s.user(s.listPendingSends))
+	m.HandleFunc("GET /api/mail/send/pending/{id}/raw", s.user(s.downloadFailedSend))
+	m.HandleFunc("DELETE /api/mail/send/pending/{id}", s.user(s.discardFailedSend))
 }
 
 // undoSeconds returns the configured undo window for webmail sends.
@@ -26,14 +26,35 @@ func (s *Server) undoSeconds() int {
 	return n
 }
 
-// parkSend stores a webmail send for the undo window and returns the pending
-// id. It is used by the send handler instead of immediate submission.
-func (s *Server) parkSend(ctx context.Context, u *store.Account, from string, rcpts []string, raw []byte) (*store.PendingSend, error) {
-	sec := s.undoSeconds()
-	if sec == 0 {
-		return nil, nil
+func (s *Server) downloadFailedSend(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return nil, err
 	}
-	return s.Store.SavePendingSend(ctx, u.ID, from, rcpts, raw, time.Now().Add(time.Duration(sec)*time.Second))
+	p, err := s.Store.PendingMessage(r.Context(), id, u.ID, "failed")
+	if err == store.ErrNotFound {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	w.Header().Set("Content-Type", "message/rfc822")
+	w.Header().Set("Content-Disposition", `attachment; filename="versand.eml"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(p.Raw)
+	return nil, nil
+}
+
+func (s *Server) discardFailedSend(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	err = s.Store.DeletePendingSend(r.Context(), u.ID, id, "failed")
+	if err == store.ErrNotFound {
+		return nil, errNotFound
+	}
+	return ok(), err
 }
 
 func (s *Server) undoPendingSend(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
@@ -41,7 +62,7 @@ func (s *Server) undoPendingSend(w http.ResponseWriter, r *http.Request, u *stor
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Store.DeletePendingSend(r.Context(), u.ID, id); err != nil {
+	if err := s.Store.DeletePendingSend(r.Context(), u.ID, id, "waiting"); err != nil {
 		if err == store.ErrNotFound {
 			return nil, errNotFound
 		}
@@ -52,15 +73,9 @@ func (s *Server) undoPendingSend(w http.ResponseWriter, r *http.Request, u *stor
 }
 
 func (s *Server) listPendingSends(w http.ResponseWriter, r *http.Request, u *store.Account) (any, error) {
-	pend, err := s.Store.DuePendingSends(r.Context(), time.Now().Add(time.Hour))
+	out, err := s.Store.PendingSends(r.Context(), u.ID)
 	if err != nil {
 		return nil, err
-	}
-	out := []*store.PendingSend{}
-	for _, p := range pend {
-		if p.AccountID == u.ID {
-			out = append(out, p)
-		}
 	}
 	return map[string]any{"items": out}, nil
 }

@@ -400,17 +400,12 @@ func (s *Server) patchAccount(w http.ResponseWriter, r *http.Request, u *store.A
 		f, empty := false, ""
 		p.TOTPEnabled, p.TOTPSecret = &f, &empty
 	}
+	p.RevokeAppPasswords = p.PasswordHash != nil || req.ResetTOTP || p.Source != nil
+	p.RevokeSessions = p.RevokeAppPasswords || (req.Disabled != nil && *req.Disabled)
 	if err := s.Store.UpdateAccount(r.Context(), id, p); err != nil {
 		return nil, err
 	}
-	if p.PasswordHash != nil || (req.Disabled != nil && *req.Disabled) {
-		_ = s.Store.DeleteAccountSessions(r.Context(), id)
-	}
 	if p.PasswordHash != nil {
-		// A password reset must also lock out mail clients using app passwords.
-		if err := s.Store.DeleteAccountAppPasswords(r.Context(), id); err != nil {
-			return nil, err
-		}
 		s.Log.Info("password reset by admin, sessions and app passwords revoked", "component", "admin", "account", id, "by", u.Email)
 	}
 	return s.Store.GetAccount(r.Context(), id)

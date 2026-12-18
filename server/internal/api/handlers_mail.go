@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"postwerk/internal/delivery"
 	"postwerk/internal/message"
@@ -522,26 +523,29 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, u *store.Account) 
 	if int64(len(raw)) > s.Settings.Get().Server.MaxMessageSize {
 		return nil, invalid("Nachricht ist zu groß")
 	}
-	if pend, err := s.parkSend(r.Context(), u, u.Email, rcpts, raw); err != nil {
-		return nil, err
-	} else if pend != nil {
+	pend := store.PendingSend{AccountID: u.ID, From: u.Email, Rcpts: rcpts, Raw: raw}
+	if orig != nil {
+		pend.OriginalID = orig.ID
+	}
+	if req.DraftID != nil {
+		pend.DraftID = *req.DraftID
+	}
+	if sec := s.undoSeconds(); sec > 0 {
+		pend.SendAt = time.Now().Add(time.Duration(sec) * time.Second)
+		if err := s.Store.SavePendingSend(r.Context(), &pend); err != nil {
+			return nil, err
+		}
 		// Undo Send is active: the message is parked and delivered after
 		// the window unless the sender cancels it.
 		s.Log.Info("send parked for undo", "component", "webmail", "user", u.Email, "pending", pend.ID)
-		return map[string]any{"ok": true, "pending": true, "id": pend.ID, "undoSeconds": s.undoSeconds()}, nil
+		return map[string]any{"ok": true, "pending": true, "id": pend.ID, "undoSeconds": sec, "sendAt": pend.SendAt}, nil
 	}
 	sent, err := s.Delivery.Submit(r.Context(), u, u.Email, rcpts, raw, true)
 	if err != nil {
 		return nil, mailErr(err)
 	}
-	if orig != nil {
-		t := true
-		_ = s.Store.UpdateMessage(r.Context(), u.ID, orig.ID, store.MessagePatch{Answered: &t})
-	}
-	if req.DraftID != nil {
-		if d, err := s.Store.GetMessage(r.Context(), u.ID, *req.DraftID); err == nil {
-			_ = s.Store.DeleteMessage(r.Context(), u.ID, d.ID)
-		}
+	if err := s.Store.FinishSubmission(r.Context(), u.ID, pend.OriginalID, pend.DraftID); err != nil {
+		s.Log.Error("update draft or reply", "account", u.ID, "err", err)
 	}
 	id := int64(0)
 	if sent != nil {

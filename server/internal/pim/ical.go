@@ -312,11 +312,35 @@ const maxInstances = 5000
 // a dense rule far in the past cannot keep a request busy.
 const maxSteps = 200000
 
+// Check the longest selected month in a leap year. Negative days count
+// backwards from the end of the month. The two lists have OR semantics
+// within each list, so one feasible pair is sufficient.
+func possibleMonthDay(opt *rrule.ROption) bool {
+	if len(opt.Bymonth) == 0 || len(opt.Bymonthday) == 0 {
+		return true
+	}
+	longest := 0
+	for _, m := range opt.Bymonth {
+		if m >= 1 && m <= 12 {
+			longest = max(longest, time.Date(2000, time.Month(m)+1, 0, 0, 0, 0, 0, time.UTC).Day())
+		}
+	}
+	for _, day := range opt.Bymonthday {
+		if day != 0 && day >= -longest && day <= longest {
+			return true
+		}
+	}
+	return false
+}
+
 // safeRule rejects rules the recurrence library cannot expand in bounded
 // time. Its sub-daily loops spin forever when no BYHOUR/BYMINUTE/BYSECOND
 // value is reachable with the given INTERVAL, so second- and minute-based
 // rules are refused and hourly rules must be able to hit one of their hours.
 func safeRule(opt *rrule.ROption) error {
+	if !possibleMonthDay(opt) {
+		return fmt.Errorf("%w: BYMONTHDAY is impossible in BYMONTH", ErrInvalid)
+	}
 	switch opt.Freq {
 	case rrule.SECONDLY, rrule.MINUTELY:
 		return fmt.Errorf("%w: FREQ=SECONDLY/MINUTELY is not supported", ErrInvalid)
@@ -631,6 +655,9 @@ func validRRule(s string) (string, error) {
 	}
 	if opt.Freq == rrule.SECONDLY || opt.Freq == rrule.MINUTELY {
 		return "", fmt.Errorf("Wiederholung im Sekunden- oder Minutentakt wird nicht unterstützt")
+	}
+	if !possibleMonthDay(opt) {
+		return "", fmt.Errorf("Der gewünschte Tag kommt in keinem der gewählten Monate vor")
 	}
 	return strings.ToUpper(s), nil
 }

@@ -16,14 +16,6 @@ export default defineConfig({
     outDir: "../server/internal/webui/dist",
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          react: ["react", "react-dom", "react-router-dom", "@tanstack/react-query"],
-          charts: ["recharts"],
-        },
-      },
-    },
   },
   server: {
     port: Number(process.env.PORT ?? 5173),

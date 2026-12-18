@@ -46,6 +46,25 @@ export default function MailPage() {
   const toast = useToast();
   const categories = useKnownCategories();
   const searchRef = useRef<HTMLInputElement>(null);
+  const pending = useQuery({
+    queryKey: ["mail", "pending", me.id],
+    queryFn: mailApi.pendingSends,
+    refetchInterval: (query) => query.state.data?.items.some((item) => item.state !== "failed") ? 2000 : 60000,
+  });
+  const active = pending.data?.items.some((item) => item.state !== "failed");
+  const previouslyActive = useRef(false);
+  useEffect(() => {
+    if (previouslyActive.current && !active) {
+      void qc.invalidateQueries({ queryKey: qk.messages });
+      void qc.invalidateQueries({ queryKey: qk.mailboxes });
+    }
+    previouslyActive.current = !!active;
+  }, [active, qc]);
+  const discard = useMutation({
+    mutationFn: mailApi.discardFailedSend,
+    onSuccess: () => void pending.refetch(),
+    onError: (err) => toast.error(err, "Löschen fehlgeschlagen"),
+  });
 
   const sorted = useMemo(() => sortMailboxes(mailboxes.data ?? []), [mailboxes.data]);
   const inbox = sorted.find((m) => m.role === "inbox");
@@ -358,6 +377,21 @@ export default function MailPage() {
           p.msg !== null && "hidden md:flex",
         )}
       >
+        {pending.data?.items.some((item) => item.state === "failed") && (
+          <div className="max-h-48 overflow-y-auto border-b border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
+            <strong>Versand unklar oder fehlgeschlagen</strong>
+            <p>Vor dem erneuten Senden prüfen, ob die Mail bereits angekommen ist.</p>
+            {pending.data.items.filter((item) => item.state === "failed").map((item) => (
+              <div key={item.id} className="mt-2 flex flex-wrap gap-2">
+                {new Date(item.createdAt).toLocaleString("de-DE")}
+                <a className="underline" href={`/api/mail/send/pending/${item.id}/raw`}>EML sichern</a>
+                <button className="underline" disabled={discard.isPending} onClick={() => {
+                  if (window.confirm("Diese gespeicherte Versandkopie endgültig löschen?")) discard.mutate(item.id);
+                }}>Kopie löschen</button>
+              </div>
+            ))}
+          </div>
+        )}
         <MessageList
           ref={searchRef}
           title={title}

@@ -1313,6 +1313,28 @@ und das Adressbuch „Kontakte“; sie werden beim ersten Zugriff angelegt.
   exakt dem gespeicherten Objekt. Wiederholungsregeln bleiben unverändert erhalten.
 - DNS: `_caldavs._tcp` / `_carddavs._tcp` (SRV auf Port 443) und je ein TXT `path=/dav/` stehen in der DNS-Anleitung.
 
+## Verzögerter Webmail-Versand
+
+Bei aktiver Rückgängig-Frist antwortet `POST /api/mail/send` mit `ok: true`,
+`pending: true`, `id`, `undoSeconds` und dem geplanten Zeitpunkt `sendAt`.
+Diese Antwort bestätigt die Vormerkung. Die eigentliche Übergabe erfolgt später.
+
+| Methode und Pfad | Ergebnis |
+|---|---|
+| `GET /api/mail/send/pending` | `items` mit `id`, `state`, `createdAt` und `sendAt` des eigenen Kontos |
+| `POST /api/mail/send/pending/{id}/undo` | Bricht einen wartenden Auftrag ab. Bei bereits begonnener Übergabe folgt HTTP 404. |
+| `GET /api/mail/send/pending/{id}/raw` | Lädt eine fehlgeschlagene Versandkopie als EML herunter. |
+| `DELETE /api/mail/send/pending/{id}` | Löscht ausschließlich eine fehlgeschlagene Kopie. |
+
+Die Zustände sind `waiting`, `sending` und `failed`. Nach erfolgreicher Übergabe
+oder bestätigtem Abbruch verschwindet der Auftrag aus der Liste.
+Ein beim Neustart unterbrochener Auftrag wird als `failed` gekennzeichnet.
+Die Übergabe kann teilweise erfolgt sein. Der Server wiederholt sie daher
+nicht automatisch.
+
+Die separate SMTP-Warteschlange liefert für dauerhaft unlesbare Nachrichten
+`held: true`. Der bestehende Wiederholen-Endpunkt hebt den Halt auf.
+
 ## Sendelimits und Benachrichtigungen
 
 ### Sendelimits pro Konto

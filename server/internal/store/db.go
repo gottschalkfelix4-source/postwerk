@@ -68,6 +68,10 @@ func Open(dataDir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.sealLegacyPending(context.Background()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("encrypt pending mail: %w", err)
+	}
 	return s, nil
 }
 
@@ -587,6 +591,15 @@ var migrations = []string{
 	ALTER TABLE messages ADD COLUMN ai_embed_last_error TEXT NOT NULL DEFAULT '';
 	CREATE INDEX messages_ai_pending ON messages(ai_done, ai_next_attempt_at);
 	CREATE INDEX messages_ai_embed_pending ON messages(ai_embed_next_attempt_at);`,
+	`ALTER TABLE queue ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pending_sends ADD COLUMN state TEXT NOT NULL DEFAULT 'waiting';
+	ALTER TABLE pending_sends ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pending_sends ADD COLUMN draft_id INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE pending_sends ADD COLUMN original_id INTEGER NOT NULL DEFAULT 0;
+	UPDATE pending_sends SET send_at=send_at*1000;
+	INSERT INTO id_seq(name,last) SELECT 'pending_sends', COALESCE(MAX(id),0) FROM pending_sends;
+	CREATE INDEX pending_sends_state ON pending_sends(state, send_at);
+	CREATE INDEX pending_sends_owner ON pending_sends(account_id);`,
 }
 
 // SchemaVersion is the database schema version this build creates and

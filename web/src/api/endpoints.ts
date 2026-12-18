@@ -279,6 +279,8 @@ export const mailApi = {
   thread: (threadId: number) => http.get<MessageDetail[]>(`/api/mail/threads/${threadId}`),
   send: (body: SendRequest) => http.post<SendResult>("/api/mail/send", body),
   /** Cancels a send that is still parked by Undo Send. */
+  pendingSends: () => http.get<{ items: { id: number; state: "waiting" | "sending" | "failed"; createdAt: string; sendAt: string }[] }>("/api/mail/send/pending"),
+  discardFailedSend: (id: number) => http.delete<Ok>(`/api/mail/send/pending/${id}`),
   undoPendingSend: (id: number) => http.post<Ok>(`/api/mail/send/pending/${id}/undo`),
   /** One-click list-unsubscribe; also files the sender into "Newsletter". */
   unsubscribe: (id: number) => http.post<{ ok: boolean; unsubscribe: UnsubscribeInfo }>(`/api/mail/messages/${id}/unsubscribe`),

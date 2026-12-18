@@ -132,13 +132,18 @@ function ComposerPanel({ initial, onClose }: { initial: Draft; onClose: () => vo
     onSuccess: (res) => {
       if (res.ok && "pending" in res && res.pending) {
         // Undo Send: the message is parked; offer to cancel it.
-        toast.success(`Zugestellt in ${res.undoSeconds} s`, {
+        void qc.invalidateQueries({ queryKey: ["mail", "pending"] });
+        toast.info(`Versand in ${res.undoSeconds} s vorgesehen`, {
+          durationMs: res.undoSeconds * 1000,
           action: {
             label: "Rückgängig",
             onClick: () => {
               void mailApi
                 .undoPendingSend(res.id)
-                .then(() => toast.success("Senden abgebrochen"))
+                .then(() => {
+                  void qc.invalidateQueries({ queryKey: ["mail", "pending"] });
+                  toast.success("Senden abgebrochen");
+                })
                 .catch((err) => toast.error(err, "Abbrechen fehlgeschlagen"));
             },
           },

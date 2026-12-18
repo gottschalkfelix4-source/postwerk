@@ -56,6 +56,7 @@ export interface Account {
 export interface Alias { id: number; address: string; targets: string[]; createdAt: string; }
 
 export interface QueueItem {
+  held: boolean;
   id: number; from: string; to: string[]; size: number; attempts: number;
   nextAttempt: string; lastError: string | null; createdAt: string;
 }

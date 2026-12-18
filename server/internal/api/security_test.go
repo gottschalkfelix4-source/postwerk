@@ -305,6 +305,11 @@ func TestMustChangePassword(t *testing.T) {
 	e := newAuthEnv(t)
 	on := true
 	_ = e.s.Store.UpdateAccount(context.Background(), e.acct.ID, store.AccountPatch{MustChangePassword: &on})
+	for _, proto := range []string{"imap", "pop3", "smtp", "dav", "managesieve", "jmap"} {
+		if _, err := e.s.Auth.Protocol(t.Context(), "127.0.0.1", e.acct.Email, testPassword, proto); !errors.Is(err, auth.ErrAccountLocked) {
+			t.Fatalf("%s temporary password: %v", proto, err)
+		}
+	}
 	file := filepath.Join(e.dir, AdminPasswordFile)
 	_ = os.WriteFile(file, []byte("x\n"), 0o600)
 	c := e.login(t, "")

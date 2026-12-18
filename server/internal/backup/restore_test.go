@@ -420,8 +420,35 @@ func TestRestoreRejectsBadArchives(t *testing.T) {
 		st.DB.Exec(`INSERT INTO schema_version(version) VALUES (?)`, store.SchemaVersion()+5)
 	})
 	truncated := good[:len(good)/2]
+	// A changed DEFLATE back-reference can still reproduce the exact same
+	// bytes in SQLite's zero-filled pages. Verify the fixture is corrupt.
+	unpack := func(data []byte) ([]byte, error) {
+		r, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		return io.ReadAll(r)
+	}
+	plain, err := unpack(good)
+	if err != nil {
+		t.Fatal(err)
+	}
 	flipped := append([]byte(nil), good...)
-	flipped[len(flipped)/2] ^= 0xff
+	for i := len(good) / 2; ; i++ {
+		if i >= len(good)-8 {
+			t.Fatal("unable to corrupt fixture")
+		}
+		flipped[i] ^= 0xff
+		got, err := unpack(flipped)
+		if err != nil || !bytes.Equal(plain, got) {
+			break
+		}
+		t.Logf("changed byte %d produced byte-identical TAR", i)
+		flipped[i] = good[i]
+	}
+	badCRC := append([]byte(nil), good...)
+	badCRC[len(badCRC)-8] ^= 1
 
 	// An archive whose first entry is not the manifest.
 	var noManifest bytes.Buffer
@@ -442,6 +469,8 @@ func TestRestoreRejectsBadArchives(t *testing.T) {
 		{"newer schema", newer, ErrFormat},
 		{"truncated", truncated, nil},
 		{"corrupted", flipped, nil},
+		{"invalid gzip checksum", badCRC, nil},
+		{"missing gzip trailer", good[:len(good)-8], nil},
 		{"no manifest", noManifest.Bytes(), nil},
 		{"not an archive", []byte("das ist keine Sicherung"), nil},
 	}

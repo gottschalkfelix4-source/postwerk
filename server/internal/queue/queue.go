@@ -208,8 +208,16 @@ func (q *Queue) delayNoticeDue(ctx context.Context, it *store.QueueItem) bool {
 func (q *Queue) attempt(ctx context.Context, it *store.QueueItem, relay Relay) {
 	data, err := q.Store.Blobs.Get(it.BlobHash)
 	if err != nil {
-		q.Log.Error("queue blob missing", "id", it.ID, "err", err)
-		q.remove(ctx, it)
+		q.Log.Error("queue blob unreadable", "id", it.ID, "err", err)
+		const reason = "Nachricht nicht lesbar. Speicher und Verschlüsselung prüfen."
+		if time.Since(it.CreatedAt) >= maxAge {
+			err = q.Store.HoldQueueItem(ctx, it.ID, reason)
+		} else {
+			err = q.Store.UpdateQueueItem(ctx, it.ID, it.To, it.Attempts+1, time.Now().Add(backoff[min(it.Attempts, len(backoff)-1)]), reason)
+		}
+		if err != nil {
+			q.Log.Error("persisting queue read failure failed", "id", it.ID, "err", err)
+		}
 		return
 	}
 	byDomain := map[string][]string{}
@@ -278,7 +286,9 @@ func (q *Queue) attempt(ctx context.Context, it *store.QueueItem, relay Relay) {
 	}
 	metrics.Messages.WithLabelValues("outbound", "deferred").Inc()
 	q.Log.Info("delivery deferred", "id", it.ID, "attempt", it.Attempts+1, "retry_in", backoff[idx].String(), "err", lastErr)
-	_ = q.Store.UpdateQueueItem(ctx, it.ID, remaining, it.Attempts+1, time.Now().Add(backoff[idx]), lastErr)
+	if err := q.Store.UpdateQueueItem(ctx, it.ID, remaining, it.Attempts+1, time.Now().Add(backoff[idx]), lastErr); err != nil {
+		q.Log.Error("queue update failed", "id", it.ID, "err", err)
+	}
 }
 
 func allErr(rcpts []string, permanent bool, msg string) []rcptErr {

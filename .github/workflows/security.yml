@@ -40,7 +40,6 @@ jobs:
       - name: Install and type-check/build
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
-      - name: npm audit (non-blocking)
+      - name: Check for high and critical npm advisories
         working-directory: web
-        continue-on-error: true
         run: npm audit --audit-level=high

@@ -11,6 +11,7 @@ import (
 // ---- outbound queue ----
 
 type QueueItem struct {
+	Held        bool      `json:"held"`
 	ID          int64     `json:"id"`
 	From        string    `json:"from"`
 	To          []string  `json:"to"`
@@ -27,7 +28,7 @@ func scanQueue(sc interface{ Scan(...any) error }) (*QueueItem, error) {
 	var rcpts string
 	var next, created int64
 	var lastErr sql.NullString
-	if err := sc.Scan(&q.ID, &q.From, &rcpts, &q.BlobHash, &q.Size, &q.Attempts, &next, &lastErr, &created); err != nil {
+	if err := sc.Scan(&q.ID, &q.From, &rcpts, &q.BlobHash, &q.Size, &q.Attempts, &next, &lastErr, &created, &q.Held); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(rcpts), &q.To)
@@ -37,7 +38,7 @@ func scanQueue(sc interface{ Scan(...any) error }) (*QueueItem, error) {
 	return &q, nil
 }
 
-const queueCols = `id, from_addr, rcpts_json, blob_hash, size, attempts, next_attempt, last_error, created_at`
+const queueCols = `id, from_addr, rcpts_json, blob_hash, size, attempts, next_attempt, last_error, created_at, held`
 
 func (s *Store) Enqueue(ctx context.Context, from string, rcpts []string, blobHash string, size int64) (int64, error) {
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO queue(from_addr, rcpts_json, blob_hash, size, next_attempt, created_at) VALUES (?,?,?,?,?,?)`,
@@ -53,7 +54,7 @@ func (s *Store) ListQueue(ctx context.Context) ([]*QueueItem, error) {
 }
 
 func (s *Store) DueQueue(ctx context.Context) ([]*QueueItem, error) {
-	return s.queryQueue(ctx, `SELECT `+queueCols+` FROM queue WHERE next_attempt <= ? ORDER BY next_attempt LIMIT 50`, now())
+	return s.queryQueue(ctx, `SELECT `+queueCols+` FROM queue WHERE held = 0 AND next_attempt <= ? ORDER BY next_attempt LIMIT 50`, now())
 }
 
 func (s *Store) queryQueue(ctx context.Context, q string, args ...any) ([]*QueueItem, error) {
@@ -87,8 +88,13 @@ func (s *Store) UpdateQueueItem(ctx context.Context, id int64, rcpts []string, a
 	return err
 }
 
+func (s *Store) HoldQueueItem(ctx context.Context, id int64, reason string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE queue SET held=1, attempts=attempts+1, last_error=? WHERE id=?`, reason, id)
+	return err
+}
+
 func (s *Store) RetryQueueItem(ctx context.Context, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE queue SET next_attempt = ? WHERE id = ?`, now(), id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE queue SET next_attempt = ?, held=0 WHERE id = ?`, now(), id)
 	if err != nil {
 		return err
 	}

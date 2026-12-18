@@ -300,7 +300,7 @@ export default function AccountDetailPage() {
                   onClick={async () => {
                     const ok = await confirm({
                       title: "2FA zurücksetzen?",
-                      message: `Die Zwei-Faktor-Anmeldung für ${a.email} wird entfernt. Der Benutzer kann sie danach neu einrichten.`,
+                      message: `Die Zwei-Faktor-Anmeldung für ${a.email} wird entfernt. Alle Websitzungen enden. App-Passwörter und Wiederherstellungscodes werden ungültig.`,
                       confirmLabel: "Zurücksetzen",
                       danger: true,
                     });

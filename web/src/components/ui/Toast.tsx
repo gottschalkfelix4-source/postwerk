@@ -15,6 +15,7 @@ interface ToastItem {
 }
 
 export interface ToastOptions {
+  durationMs?: number;
   /** Optional action button inside the toast (e.g. Undo Send). */
   action?: { label: string; onClick: () => void };
 }
@@ -47,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const text = typeof description === "string" ? description : undefined;
       const id = nextId.current++;
       setToasts((list) => [...list.slice(-4), { id, kind, title, description: text, action: opts.action }]);
-      window.setTimeout(() => dismiss(id), kind === "error" ? 7000 : opts.action ? 10000 : 4000);
+      window.setTimeout(() => dismiss(id), opts.durationMs ?? (kind === "error" ? 7000 : opts.action ? 10000 : 4000));
     },
     [dismiss],
   );

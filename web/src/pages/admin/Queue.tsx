@@ -210,7 +210,7 @@ function QueueRow({
           <Badge tone={i.attempts >= 5 ? "red" : i.attempts >= 2 ? "amber" : "neutral"}>{i.attempts}</Badge>
         </Td>
         <Td className="whitespace-nowrap text-zinc-500 dark:text-zinc-400" title={formatDateTime(i.nextAttempt)}>
-          {formatRelative(i.nextAttempt)}
+          {i.held ? "Angehalten" : formatRelative(i.nextAttempt)}
         </Td>
         <Td className="max-w-[22rem]">
           {i.lastError ? (
@@ -242,7 +242,7 @@ function QueueRow({
               </div>
               <div>
                 <dt className="text-xs text-zinc-500">Nächster Versuch</dt>
-                <dd>{formatDateTime(i.nextAttempt)}</dd>
+                <dd>{i.held ? "Manuell erneut starten" : formatDateTime(i.nextAttempt)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-zinc-500">Empfänger</dt>

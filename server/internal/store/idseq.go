@@ -14,6 +14,7 @@ import (
 
 // seqTables lists the tables whose ids are assigned via nextID.
 var seqTables = map[string]bool{
+	"pending_sends":    true,
 	"messages":         true,
 	"mailboxes":        true,
 	"accounts":         true,

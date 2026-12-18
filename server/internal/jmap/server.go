@@ -238,7 +238,7 @@ func (s *Server) checkBasic(ctx context.Context, ip, user, pass string) (*store.
 	c, ok := s.cache[key]
 	s.cacheMu.Unlock()
 	if ok && time.Now().Before(c.expires) {
-		if acct, err := s.Store.GetAccount(ctx, c.accountID); err == nil && !acct.Disabled && s.credState(ctx, acct) == c.creds {
+		if acct, err := s.Store.GetAccount(ctx, c.accountID); err == nil && !acct.Disabled && !acct.MustChangePassword && s.credState(ctx, acct) == c.creds {
 			return acct, nil
 		}
 	}

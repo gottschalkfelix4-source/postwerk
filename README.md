@@ -149,9 +149,24 @@ docker compose exec postwerk postwerk backup
 docker compose exec postwerk postwerk restore /data/backups/postwerk-20261121-033000.tar.gz.enc ['passwort'] ['master-schlüssel']
 docker compose restart postwerk
 
-# Passwort eines Kontos setzen und 2FA zurücksetzen
+# Lokales Konto zurücksetzen. Beendet Websitzungen und widerruft
+# 2FA, Wiederherstellungscodes und App-Passwörter.
 docker compose exec postwerk postwerk reset-password admin@example.com 'neues-langes-passwort'
 ```
+
+### Verzögerter Versand und Fehlerbehandlung
+
+Während der Rückgängig-Frist speichert Postwerk den Nachrichteninhalt samt Anhängen
+verschlüsselt mit dem Master-Schlüssel. Absender, Umschlagempfänger und Zeitstempel
+bleiben für die Verarbeitung in der Datenbank lesbar. Ein bestätigter Abbruch
+verhindert die Übergabe an den Versand.
+
+Bei Fehlern oder einem Abbruch während der Übergabe zeigt Webmail die gespeicherte
+Kopie an. Vor einem erneuten Versand die Zustellung prüfen, da einzelne Empfänger
+die Nachricht bereits erhalten haben können. Die Kopie lässt sich als EML sichern
+und anschließend löschen. Unlesbare Nachrichten in der ausgehenden SMTP-Warteschlange
+werden nach fünf Tagen angehalten. Nach der Reparatur des Speichers oder der
+Schlüsselkonfiguration den Versand in der Warteschlange manuell erneut starten.
 
 ### Verschlüsselung im Ruhezustand und Datenexport
 

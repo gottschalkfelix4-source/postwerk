@@ -74,7 +74,10 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 				}
 			}
 		}
-		_ = s.Store.DeleteSession(r.Context(), h)
+		if err := s.Store.DeleteSession(r.Context(), h); err != nil {
+			s.clearSessionCookie(w, r)
+			return nil, err
+		}
 	}
 	s.clearSessionCookie(w, r)
 	return out, nil
@@ -144,19 +147,13 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store
 		return nil, err
 	}
 	f := false
-	if err := s.Store.UpdateAccount(r.Context(), u.ID, store.AccountPatch{PasswordHash: &h, MustChangePassword: &f}); err != nil {
+	if err := s.Store.UpdateAccount(r.Context(), u.ID, store.AccountPatch{PasswordHash: &h, MustChangePassword: &f, RevokeSessions: true, RevokeAppPasswords: req.RevokeAppPasswords}); err != nil {
 		return nil, err
 	}
 	if u.MustChangePassword && s.Cfg != nil && s.Cfg.DataDir != "" {
 		_ = os.Remove(filepath.Join(s.Cfg.DataDir, AdminPasswordFile))
 	}
-	if req.RevokeAppPasswords {
-		if err := s.Store.DeleteAppPasswords(r.Context(), u.ID); err != nil {
-			return nil, err
-		}
-	}
-	// End every session (including stolen ones) and continue with a new one.
-	if err := s.reissueSession(w, r, u.ID); err != nil {
+	if err := s.startSession(w, r, u.ID); err != nil {
 		return nil, err
 	}
 	s.Log.Info("password changed", "component", "auth", "user", u.Email, "app_passwords_revoked", req.RevokeAppPasswords)
@@ -229,9 +226,6 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request, u *store.Ac
 	}
 	f, empty := false, ""
 	if err := s.Store.UpdateAccount(r.Context(), u.ID, store.AccountPatch{TOTPEnabled: &f, TOTPSecret: &empty}); err != nil {
-		return nil, err
-	}
-	if err := s.Store.ReplaceRecoveryCodes(r.Context(), u.ID, nil); err != nil {
 		return nil, err
 	}
 	if _, err := s.Store.DeleteOtherSessions(r.Context(), u.ID, s.sessionHash(r)); err != nil {
@@ -386,13 +380,4 @@ func (s *Server) startSessionVia(w http.ResponseWriter, r *http.Request, account
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds()),
 	})
 	return nil
-}
-
-// reissueSession ends all sessions of the account and starts a new one for
-// the current client.
-func (s *Server) reissueSession(w http.ResponseWriter, r *http.Request, accountID int64) error {
-	if err := s.Store.DeleteAccountSessions(r.Context(), accountID); err != nil {
-		return err
-	}
-	return s.startSession(w, r, accountID)
 }

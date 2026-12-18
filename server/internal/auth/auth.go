@@ -333,6 +333,10 @@ func (a *Authenticator) Protocol(ctx context.Context, ip, email, password, proto
 		a.Guard.Success(ip, acct.Email)
 		return acct, nil
 	}
+	// Temporary passwords can only be replaced through the web login.
+	if acct.MustChangePassword {
+		return nil, ErrAccountLocked
+	}
 	ok := false
 	// For LDAP accounts, app passwords are tried before the directory bind.
 	appFirst := acct.Source == store.SourceLDAP && looksLikeAppPassword(password)
